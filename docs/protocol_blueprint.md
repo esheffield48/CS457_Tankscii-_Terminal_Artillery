@@ -89,6 +89,7 @@
 | `tanks` | dict | Initial tank positions & HP | `{id: {x, y, hp}}`, (initial hp = 100) |
 | `first_turn` | str | Starting turn | `"Player_1"` or `"Player_2"` |
 | `turn_duration` | int | Turn countdown limit in seconds | 60 |
+| `terrain_heights` | list | Optional 80-column initial surface elevations | List of 80 ints (`2 <= y <= 16`) |
 
 - **Payload Example :** "payload":{"assigned_id":"Player_1","opponent_nickname":"Thunderbolt","tanks":{"Player_1":{"x":10,"y":6,"hp":100},"Player_2":{"x":70,"y":6,"hp":100}},"first_turn":"Player_1","turn_duration":60}
 
@@ -125,6 +126,7 @@
 | `craters` | list | List of terrain craters | `[{"x": int, "radius": int}, ...]` |
 | `next_turn` | str | Active player for next turn | `"Player_1"` or `"Player_2"` |
 | `time_remaining` | int | Turn countdown timer in seconds | 1–60 |
+| `terrain_heights` | list | Optional 80-column current surface elevations | List of 80 ints |
 
 - **Payload Example :** "payload":{"round":1,"action":"MOVE","actor_id":"Player_1","tanks":{"Player_1":{"x":13,"y":6,"hp":100},"Player_2":{"x":70,"y":6,"hp":100}},"move_path":[[10,6],[11,6],[12,6],[13,6]],"trajectory":null,"impact":null,"damage_dealt":0,"craters":[],"next_turn":"Player_1","time_remaining":54}
 
@@ -142,6 +144,7 @@
 | `move_used` | bool | Whether optional move was already used this turn | `true` or `false` |
 | `scores` | dict | Current HP and round tallies | `{"Player_1_hp": int, "Player_2_hp": int, "rounds": int}` |
 | `message` | str | Resumption status notification | Non-empty string |
+| `terrain_heights` | list | Optional 80-column preserved surface elevations | List of 80 ints |
 
 - **Payload Example :** "payload":{"assigned_id":"Player_1","opponent_nickname":"Thunderbolt","round":3,"tanks":{"Player_1":{"x":13,"y":6,"hp":100},"Player_2":{"x":70,"y":6,"hp":75}},"craters":[{"x":70,"radius":2}],"active_turn":"Player_1","time_remaining":48,"move_used":true,"scores":{"Player_1_hp":100,"Player_2_hp":75,"rounds":3},"message":"Armor Crewman 'CobraKing' reconnected. Match resumed!"}
 
@@ -185,7 +188,7 @@
 ### Continuous Stream Example :
 - **Server Actions : `STATE_UPDATE` and `GAME_OVER`**
 ```text
-{"msg_type":"STATE_UPDATE","player_id":"SERVER","timestamp":1727000010,"payload":{"round":5,"action":"FIRE","actor_id":"Player_1","tanks":{"Player_1":{"x":13,"y":6,"hp":100},"Player_2":{"x":70,"y":6,"hp":0}},"move_path":null,"trajectory":[[13,6],[25,15],[45,18],[70,6]],"impact":{"coord":[70,6],"result":"HIT"},"damage_dealt":25,"craters":[{"x":70,"radius":2}],"next_turn":"Player_2","time_remaining":30}}\n{"msg_type":"GAME_OVER","player_id":"SERVER","timestamp":1727000012,"payload":{"winner":"Player_1","reason":"HP_ELIMINATION","final_scores":{"Player_1_hp":100,"Player_2_hp":0,"rounds":5},"message":"Player_1 destroyed Player_2"}}\n
+{"msg_type":"STATE_UPDATE","player_id":"SERVER","timestamp":1727000010,"payload":{"round":5,"action":"FIRE","actor_id":"Player_1","tanks":{"Player_1":{"x":13,"y":6,"hp":100},"Player_2":{"x":70,"y":6,"hp":0}},"move_path":null,"trajectory":[[13,6],[25,15],[45,18],[70,6]],"impact":{"coord":[70,6],"result":"HIT"},"damage_dealt":25,"craters":[{"x":70,"radius":2}],"next_turn":"Player_2","time_remaining":60}}\n{"msg_type":"GAME_OVER","player_id":"SERVER","timestamp":1727000012,"payload":{"winner":"Player_1","reason":"HP_ELIMINATION","final_scores":{"Player_1_hp":100,"Player_2_hp":0,"rounds":5},"message":"Player_1 destroyed Player_2"}}\n
 ```
 
 ### JSON Schema Examples :
@@ -244,7 +247,7 @@
       }
     ],
     "next_turn": "Player_2",
-    "time_remaining": 30
+    "time_remaining": 60
   }
 }
 ```

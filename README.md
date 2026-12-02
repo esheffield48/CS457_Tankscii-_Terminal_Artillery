@@ -22,6 +22,10 @@ python server.py -p 8080
 ```
 *(On Linux/CML nodes, use `python3 server.py -p 8080`)*
 
+- Optional: select a specific terrain preset (`FLAT`, `PEAK`, `CANYON`, `FORTRESS`, `HILLS`, or `RANDOM` [default]):
+  ```bash
+  python server.py -p 8080 --map PEAK
+  ```
 - View server CLI help:
   ```bash
   python server.py -h
@@ -65,7 +69,7 @@ If a client disconnects unexpectedly (`Ctrl + C`, terminal closure, or network d
 
 ## Running the Automated Test Suite
 
-Run all 28 unit and integration tests (CLI/DNS validation, stream framing, protocol schema fuzzing, 8-state FSM, and 60s disconnect/reconnection recovery):
+Run all 36 unit and integration tests (CLI/DNS validation, stream framing, protocol schema fuzzing, 8-state FSM, map presets/terrain rendering, and 60s disconnect/reconnection recovery):
 
 ```bash
 python -m unittest discover -s tests -v
