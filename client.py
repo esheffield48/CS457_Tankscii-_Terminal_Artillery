@@ -51,6 +51,7 @@ from tankscii.renderer import (
     format_action_summary,
     format_game_over_banner,
     format_hud_header,
+    format_startup_banner,
     format_state_resume_banner,
     format_tutorial_banner,
     print_scanline_block,
@@ -365,6 +366,8 @@ class TanksciiClient:
         """
         server_ip = resolve_server_hostname(self.hostname)
         self.server_ip = server_ip
+        print()
+        print(format_startup_banner(use_color=self.use_color), flush=True)
         prompted_name = sanitize_or_prompt_nickname(self.configured_nickname)
         if prompted_name == "DEFAULT":
             self.used_default_nickname = True

@@ -224,6 +224,71 @@ def _format_hp_bar(hp: int) -> str:
     return "[" + ("#" * filled_cells) + ("-" * (10 - filled_cells)) + "]"
 
 
+def format_startup_banner(use_color: bool = False) -> str:
+    """Format the 80-column ASCII startup duel banner shown before nickname entry."""
+    border = "=" * 80
+    title_lines = [
+        "   _____  _    _   _ _  __ ____   ____ ___ ___ ",
+        "  |_   _|/ \\  | \\ | | |/ // ___| / ___|_ _|_ _|",
+        "    | | / _ \\ |  \\| | ' / \\___ \\| |    | | | | ",
+        "    | |/ ___ \\| |\\  | . \\  ___) | |___ | | | | ",
+        "    |_/_/   \\_\\_| \\_|_|\\_\\|____/ \\____|___|___|",
+    ]
+    subtitle = "                      : TERMINAL ARTILLERY :"
+    tank_top = (
+        "      ___                                                               ___"
+    )
+    tank_mid_left = "   __/___\\======>    "
+    tank_shots = "*  .  .                    .  .  *"
+    tank_mid_right = "    <======/___\\__"
+    tank_hull_left = "  / [1>  \\                                                        "
+    tank_hull_right = "/  <2] \\"
+    ground_left = "  (o)(o)(o)"
+    ground_mid = "=" * 54
+    ground_right = "(o)(o)(o)"
+
+    if not use_color:
+        return "\n".join(
+            [
+                border,
+                *title_lines,
+                subtitle,
+                "",
+                tank_top,
+                f"{tank_mid_left}{tank_shots}{tank_mid_right}",
+                f"{tank_hull_left}{tank_hull_right}",
+                f"{ground_left}{ground_mid}{ground_right}",
+                border,
+            ]
+        )
+
+    colored_title = [f"{ANSI_TRAJECTORY}{line}{ANSI_RESET}" for line in title_lines]
+    return "\n".join(
+        [
+            f"{ANSI_SUBSOIL}{border}{ANSI_RESET}",
+            *colored_title,
+            f"{ANSI_SURFACE_INTACT}{subtitle}{ANSI_RESET}",
+            "",
+            f"{ANSI_PLAYER_1}      ___                                                               {ANSI_PLAYER_2}___{ANSI_RESET}",
+            (
+                f"{ANSI_PLAYER_1}{tank_mid_left}{ANSI_RESET}"
+                f"{ANSI_TRAJECTORY}{tank_shots}{ANSI_RESET}"
+                f"{ANSI_PLAYER_2}{tank_mid_right}{ANSI_RESET}"
+            ),
+            (
+                f"{ANSI_PLAYER_1}{tank_hull_left}{ANSI_RESET}"
+                f"{ANSI_PLAYER_2}{tank_hull_right}{ANSI_RESET}"
+            ),
+            (
+                f"{ANSI_PLAYER_1}{ground_left}{ANSI_RESET}"
+                f"{ANSI_SURFACE_INTACT}{ground_mid}{ANSI_RESET}"
+                f"{ANSI_PLAYER_2}{ground_right}{ANSI_RESET}"
+            ),
+            f"{ANSI_SUBSOIL}{border}{ANSI_RESET}",
+        ]
+    )
+
+
 def format_tutorial_banner(
     assigned_id: str,
     opponent_nickname: str,
