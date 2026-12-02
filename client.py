@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import os
+import select
 import selectors
 import socket
 import sys
@@ -899,9 +901,14 @@ class TanksciiClient:
                 print(f"[{self.nickname} Command] > {raw_command}")
             else:
                 try:
-                    raw_command = input(f"[{self.nickname} Command] > ")
+                    polled = self._read_line_nonblocking_with_socket_watch(
+                        f"[{self.nickname} Command] > "
+                    )
                 except EOFError:
-                    raw_command = "QUIT"
+                    polled = "QUIT"
+                if polled is None:
+                    return
+                raw_command = polled
 
             # Re-check immediately after blocking input() in case the 60-second
             # turn timer expired on the server while the user was typing.
@@ -936,6 +943,68 @@ class TanksciiClient:
                 )
                 self.is_running = False
             return
+
+    def _read_line_nonblocking_with_socket_watch(
+        self,
+        prompt: str,
+    ) -> str | None:
+        """Read a command line while waking immediately if `self.sock` is readable.
+
+        Returns the entered command string, or `None` if an incoming server
+        frame (such as `PLAYER_DISCONNECTED`, `TIMEOUT`, or `GAME_OVER`)
+        arrives before the user finishes typing.
+        """
+        if not (hasattr(sys.stdin, "isatty") and sys.stdin.isatty()):
+            return input(prompt)
+
+        if os.name == "nt":
+            import msvcrt
+
+            sys.stdout.write(prompt)
+            sys.stdout.flush()
+            chars: list[str] = []
+            while self.is_running and self.sock is not None:
+                if self.selector.select(timeout=0.05):
+                    print()
+                    return None
+                while msvcrt.kbhit():
+                    ch = msvcrt.getwch()
+                    if ch in ("\r", "\n"):
+                        print()
+                        return "".join(chars)
+                    if ch == "\x03":
+                        raise KeyboardInterrupt
+                    if ch == "\x04":
+                        print()
+                        return "QUIT"
+                    if ch in ("\x08", "\x7f"):
+                        if chars:
+                            chars.pop()
+                            sys.stdout.write("\b \b")
+                            sys.stdout.flush()
+                    elif ch in ("\x00", "\xe0"):
+                        if msvcrt.kbhit():
+                            msvcrt.getwch()
+                    elif ch.isprintable():
+                        chars.append(ch)
+                        sys.stdout.write(ch)
+                        sys.stdout.flush()
+            return None
+
+        # POSIX (Linux / CML Alpine / Ubuntu): multiplex stdin and socket via select
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+        while self.is_running and self.sock is not None:
+            readable, _, _ = select.select([self.sock, sys.stdin], [], [])
+            if self.sock in readable:
+                print()
+                return None
+            if sys.stdin in readable:
+                line = sys.stdin.readline()
+                if not line:
+                    return "QUIT"
+                return line.rstrip("\r\n")
+        return None
 
     def close_connection(self) -> None:
         """Unregister and close the client TCP socket and selector cleanly."""
