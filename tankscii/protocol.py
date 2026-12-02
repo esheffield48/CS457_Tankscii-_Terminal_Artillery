@@ -126,6 +126,7 @@ def build_game_start_message(
     first_turn: str,
     turn_duration: int = TURN_DURATION_SECONDS,
     timestamp: int | None = None,
+    terrain_heights: list[int] | None = None,
 ) -> dict[str, Any]:
     """Build a `GAME_START` message sent by the server to each player (60s turn timer)."""
     payload: dict[str, Any] = {
@@ -135,6 +136,8 @@ def build_game_start_message(
         "first_turn": first_turn,
         "turn_duration": turn_duration,
     }
+    if terrain_heights is not None:
+        payload["terrain_heights"] = terrain_heights
     return build_message_envelope("GAME_START", "SERVER", payload, timestamp)
 
 
@@ -179,6 +182,7 @@ def build_state_update_message(
     next_turn: str,
     time_remaining: int,
     timestamp: int | None = None,
+    terrain_heights: list[int] | None = None,
 ) -> dict[str, Any]:
     """Build a `STATE_UPDATE` broadcast message from the authoritative server."""
     payload: dict[str, Any] = {
@@ -194,6 +198,8 @@ def build_state_update_message(
         "next_turn": next_turn,
         "time_remaining": time_remaining,
     }
+    if terrain_heights is not None:
+        payload["terrain_heights"] = terrain_heights
     return build_message_envelope("STATE_UPDATE", "SERVER", payload, timestamp)
 
 
@@ -209,6 +215,7 @@ def build_state_resume_message(
     scores: dict[str, int] | None = None,
     message: str = "Session resumed.",
     timestamp: int | None = None,
+    terrain_heights: list[int] | None = None,
 ) -> dict[str, Any]:
     """Build a `STATE_RESUME` message sent by the server upon player reconnection."""
     effective_scores = (
@@ -232,6 +239,8 @@ def build_state_resume_message(
         "scores": effective_scores,
         "message": message,
     }
+    if terrain_heights is not None:
+        payload["terrain_heights"] = terrain_heights
     return build_message_envelope("STATE_RESUME", "SERVER", payload, timestamp)
 
 

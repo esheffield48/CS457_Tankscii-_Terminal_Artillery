@@ -346,6 +346,7 @@ class TanksciiClient:
             "Player_2": {"x": 70, "y": 6, "hp": 100},
         }
         self.craters: list[dict[str, int]] = []
+        self.terrain_heights: list[int] | None = None
         self.active_turn: str = "Player_1"
         self.time_remaining: int = TURN_DURATION_SECONDS
         self.current_round: int = 1
@@ -574,6 +575,10 @@ class TanksciiClient:
         )
         self.current_round = 1
         self.craters = []
+        raw_heights = payload.get("terrain_heights")
+        self.terrain_heights = (
+            list(raw_heights) if isinstance(raw_heights, list) else None
+        )
         self.move_used = False
         self.tutorial_shown = True
 
@@ -603,6 +608,7 @@ class TanksciiClient:
             tanks=self.tanks,
             craters=self.craters,
             use_color=self.use_color,
+            terrain_heights=self.terrain_heights,
         )
         print_scanline_block(hud_text, line_delay=self.scanline_delay)
         print_scanline_block(battlefield_text, line_delay=self.scanline_delay)
@@ -629,6 +635,9 @@ class TanksciiClient:
         self.current_round = int(payload.get("round", self.current_round))
         self.tanks = dict(payload.get("tanks", self.tanks))
         self.craters = list(payload.get("craters") or self.craters)
+        raw_heights = payload.get("terrain_heights")
+        if isinstance(raw_heights, list):
+            self.terrain_heights = list(raw_heights)
         self.active_turn = str(payload.get("active_turn", self.active_turn))
         self.time_remaining = int(
             payload.get("time_remaining", TURN_DURATION_SECONDS)
@@ -655,6 +664,7 @@ class TanksciiClient:
             tanks=self.tanks,
             craters=self.craters,
             use_color=self.use_color,
+            terrain_heights=self.terrain_heights,
         )
         print_scanline_block(hud_text, line_delay=self.scanline_delay)
         print_scanline_block(battlefield_text, line_delay=self.scanline_delay)
@@ -669,10 +679,19 @@ class TanksciiClient:
         """
         pre_shot_tanks = copy.deepcopy(self.tanks)
         pre_shot_craters = copy.deepcopy(self.craters)
+        pre_shot_terrain_heights = (
+            list(self.terrain_heights) if self.terrain_heights is not None else None
+        )
 
         self.current_round = int(payload.get("round", self.current_round))
         self.tanks = dict(payload.get("tanks", self.tanks))
         self.craters = list(payload.get("craters") or self.craters)
+        raw_heights = payload.get("terrain_heights")
+        if isinstance(raw_heights, list):
+            self.terrain_heights = list(raw_heights)
+        raw_heights = payload.get("terrain_heights")
+        if isinstance(raw_heights, list):
+            self.terrain_heights = list(raw_heights)
         self.active_turn = str(payload.get("next_turn", self.active_turn))
         self.time_remaining = int(
             payload.get("time_remaining", TURN_DURATION_SECONDS)
@@ -736,6 +755,7 @@ class TanksciiClient:
                     impact=None,
                     move_path=None,
                     use_color=self.use_color,
+                    terrain_heights=self.terrain_heights,
                 )
                 redraw_hud_and_board_in_place(hud_text, battlefield_text)
             self.last_fire_rendered_in_place = False
@@ -761,6 +781,8 @@ class TanksciiClient:
                 time_remaining=self.time_remaining,
                 player_names=self.get_player_names_map(),
                 use_color=self.use_color,
+                pre_shot_terrain_heights=pre_shot_terrain_heights,
+                post_shot_terrain_heights=self.terrain_heights,
             )
             self.last_fire_rendered_in_place = True
             return
@@ -795,6 +817,7 @@ class TanksciiClient:
             impact=impact,
             move_path=move_path,
             use_color=self.use_color,
+            terrain_heights=self.terrain_heights,
         )
         print_scanline_block(hud_text, line_delay=self.scanline_delay)
         print_scanline_block(battlefield_text, line_delay=self.scanline_delay)

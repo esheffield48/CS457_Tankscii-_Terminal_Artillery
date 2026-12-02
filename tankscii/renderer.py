@@ -131,6 +131,7 @@ def render_battlefield_ascii(
     impact: dict[str, Any] | None = None,
     move_path: list[list[int]] | None = None,
     use_color: bool = False,
+    terrain_heights: list[int] | None = None,
 ) -> str:
     """Render the 80x24 ASCII battlefield with terrain, craters, arcs, and tanks.
 
@@ -156,9 +157,13 @@ def render_battlefield_ascii(
         Multi-line string of the framed 80x24 ASCII battlefield.
     """
     active_craters = craters if craters is not None else []
-    terrain_heights = reconstruct_terrain_heights(active_craters)
+    resolved_heights = (
+        terrain_heights
+        if terrain_heights is not None and len(terrain_heights) == BOARD_WIDTH
+        else reconstruct_terrain_heights(active_craters)
+    )
     board_matrix = build_board_matrix(
-        terrain_heights=terrain_heights,
+        terrain_heights=resolved_heights,
         tanks=tanks,
         craters=active_craters,
     )
@@ -620,6 +625,8 @@ def animate_fire_trajectory_in_place(
     use_color: bool = True,
     frame_delay: float = 0.06,
     impact_pause: float = 0.85,
+    pre_shot_terrain_heights: list[int] | None = None,
+    post_shot_terrain_heights: list[int] | None = None,
 ) -> None:
     """Animate a projectile arc across the 80x24 battlefield in place via ANSI cursor control.
 
@@ -673,6 +680,7 @@ def animate_fire_trajectory_in_place(
             impact=None,
             move_path=None,
             use_color=use_color,
+            terrain_heights=pre_shot_terrain_heights,
         )
         frame_lines = [flight_line] + pre_hud.splitlines() + board_frame.splitlines()
         if idx == 0:
@@ -706,6 +714,7 @@ def animate_fire_trajectory_in_place(
         impact=impact,
         move_path=None,
         use_color=use_color,
+        terrain_heights=post_shot_terrain_heights,
     )
     impact_lines = (
         [impact_narrative] + post_hud.splitlines() + impact_board.splitlines()

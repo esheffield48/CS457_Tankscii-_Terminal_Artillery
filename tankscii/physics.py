@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import math
+import random
 from typing import Any
 
 BOARD_WIDTH: int = 80
 BOARD_HEIGHT: int = 24
 BASE_TERRAIN_HEIGHT: int = 6
+MIN_TERRAIN_HEIGHT: int = 2
+MAX_TERRAIN_HEIGHT: int = 16
 PLAYER_1_START_X: int = 10
 PLAYER_2_START_X: int = 70
 INITIAL_HP: int = 100
@@ -16,25 +19,110 @@ SHRAPNEL_HIT_DAMAGE: int = 10
 SHRAPNEL_RADIUS: int = 2
 CRATER_RADIUS: int = 2
 
+MAP_PRESETS: tuple[str, ...] = ("FLAT", "PEAK", "CANYON", "FORTRESS", "HILLS")
+DEFAULT_MAP_PRESET: str = "FLAT"
+
 GRAVITY_ACCELERATION: float = 60.0
 CALIBRATED_RANGE_AT_75_POWER: float = 60.0
 CALIBRATED_POWER_REFERENCE: float = 75.0
 
 
+def _flatten_spawn_pad(
+    heights: list[int],
+    center_x: int,
+    half_width: int = 2,
+) -> None:
+    """Level a small horizontal pad around ``center_x`` so tanks spawn flat."""
+    pad_height = heights[center_x]
+    for col in range(
+        max(0, center_x - half_width),
+        min(len(heights) - 1, center_x + half_width) + 1,
+    ):
+        heights[col] = pad_height
+
+
 def create_initial_terrain(
     width: int = BOARD_WIDTH,
     base_height: int = BASE_TERRAIN_HEIGHT,
+    preset: str = DEFAULT_MAP_PRESET,
+    seed: int | None = None,
 ) -> list[int]:
-    """Create the initial flat terrain elevation array of length ``width``.
+    """Create an initial terrain elevation array of length ``width``.
 
-    Args:
-        width: Number of horizontal columns on the battlefield (default 80).
-        base_height: Starting surface elevation for each column (default 6).
-
-    Returns:
-        A list of integers representing surface height ``y`` for each column ``x``.
+    Supports `"FLAT"` (default), `"PEAK"` (central mountain), `"CANYON"`
+    (high flanks with a deep central valley), `"FORTRESS"` (terraced steps),
+    and `"HILLS"` (procedural rolling sine-wave hills).
     """
-    return [base_height] * width
+    normalized_preset = preset.upper()
+    if normalized_preset not in MAP_PRESETS:
+        raise ValueError(
+            f"Unknown map preset {preset!r}. Expected one of {MAP_PRESETS}."
+        )
+
+    if normalized_preset == "FLAT":
+        return [base_height] * width
+
+    if normalized_preset == "PEAK":
+        center = (width - 1) / 2.0
+        heights = []
+        for col in range(width):
+            dist = abs(col - center) / (width / 2.0)
+            peak_offset = max(0.0, 1.0 - (dist * 1.45) ** 2)
+            height = int(round(5.0 + 10.0 * peak_offset))
+            heights.append(
+                max(MIN_TERRAIN_HEIGHT, min(MAX_TERRAIN_HEIGHT, height))
+            )
+    elif normalized_preset == "CANYON":
+        center = (width - 1) / 2.0
+        heights = []
+        for col in range(width):
+            dist = abs(col - center)
+            # Keep the canyon/crater edge right in front of the spawn pads (x=12 and x=68).
+            if dist >= 27.5:
+                height = 12
+            elif dist >= 19.5:
+                ratio = (dist - 19.5) / 8.0
+                height = int(round(2.0 + 10.0 * ratio))
+            else:
+                height = 2
+            heights.append(
+                max(MIN_TERRAIN_HEIGHT, min(MAX_TERRAIN_HEIGHT, height))
+            )
+    elif normalized_preset == "FORTRESS":
+        heights = []
+        for col in range(width):
+            if col < 18 or col >= width - 18:
+                height = 5
+            elif col < 29 or col >= width - 29:
+                height = 9
+            else:
+                height = 13
+            heights.append(height)
+    else:
+        # Procedural "HILLS" oscillating across the full 80-column map.
+        rng = random.Random(seed)
+        amp1 = rng.uniform(3.5, 5.0)
+        amp2 = rng.uniform(1.0, 2.0)
+        freq1 = rng.uniform(0.20, 0.30)
+        freq2 = rng.uniform(0.45, 0.65)
+        phase1 = rng.uniform(0.0, math.tau)
+        phase2 = rng.uniform(0.0, math.tau)
+        heights = []
+        for col in range(width):
+            raw_y = (
+                8.0
+                + amp1 * math.sin(freq1 * col + phase1)
+                + amp2 * math.sin(freq2 * col + phase2)
+            )
+            heights.append(
+                max(MIN_TERRAIN_HEIGHT, min(MAX_TERRAIN_HEIGHT, int(round(raw_y))))
+            )
+
+    if width > PLAYER_2_START_X:
+        _flatten_spawn_pad(heights, PLAYER_1_START_X)
+        _flatten_spawn_pad(heights, PLAYER_2_START_X)
+
+    return heights
 
 
 def create_initial_tanks(
@@ -145,9 +233,7 @@ def build_board_matrix(
         for row in range(surface_y):
             board_matrix[row][col] = ":"
         if 0 <= surface_y < BOARD_HEIGHT:
-            is_cratered = (
-                col in crater_columns or surface_y < BASE_TERRAIN_HEIGHT
-            )
+            is_cratered = col in crater_columns
             board_matrix[surface_y][col] = "_" if is_cratered else "="
 
     stamp_tank_sprites(board_matrix, tanks)
@@ -350,18 +436,27 @@ def simulate_ballistic_shot(
             break
 
         surface_height = terrain_heights[rounded_x]
-        if pos_y <= float(surface_height) and current_vy <= 0.0:
-            # Compute exact root when descending onto terrain at surface_height
-            discriminant = (
-                velocity_y**2
-                - 2.0 * GRAVITY_ACCELERATION * (float(surface_height) - float(start_y))
-            )
-            if current_vy <= 0.0 and discriminant >= 0.0:
-                exact_time = (
-                    velocity_y + math.sqrt(discriminant)
-                ) / GRAVITY_ACCELERATION
-                exact_x = int(round(float(start_x) + velocity_x * exact_time))
+        past_launch_cell = rounded_x != start_x or (
+            elapsed_time > 0.05 and current_vy <= 0.0
+        )
+        if pos_y <= float(surface_height) and past_launch_cell:
+            if current_vy <= 0.0:
+                # Compute exact root when descending onto terrain at surface_height
+                discriminant = (
+                    velocity_y**2
+                    - 2.0
+                    * GRAVITY_ACCELERATION
+                    * (float(surface_height) - float(start_y))
+                )
+                if discriminant >= 0.0:
+                    exact_time = (
+                        velocity_y + math.sqrt(discriminant)
+                    ) / GRAVITY_ACCELERATION
+                    exact_x = int(round(float(start_x) + velocity_x * exact_time))
+                else:
+                    exact_x = rounded_x
             else:
+                # Ascending shot struck a steep cliff or mountain face.
                 exact_x = rounded_x
 
             if exact_x < 0 or exact_x >= BOARD_WIDTH:
@@ -370,7 +465,11 @@ def simulate_ballistic_shot(
                 impact_y = max(0, min(BOARD_HEIGHT - 1, surface_height))
             else:
                 impact_x = exact_x
-                impact_y = terrain_heights[impact_x]
+                impact_y = (
+                    terrain_heights[impact_x]
+                    if current_vy <= 0.0
+                    else max(1, min(terrain_heights[impact_x], rounded_y))
+                )
 
             if trajectory[-1] != [impact_x, impact_y]:
                 trajectory.append([impact_x, impact_y])

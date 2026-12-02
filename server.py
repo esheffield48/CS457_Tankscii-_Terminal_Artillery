@@ -40,6 +40,7 @@ from tankscii.framing import (
     send_frame_safely,
 )
 from tankscii.physics import (
+    MAP_PRESETS,
     apply_tank_move,
     build_board_matrix,
     create_initial_tanks,
@@ -88,6 +89,16 @@ def parse_server_arguments(
         type=int,
         required=True,
         help=f"Listening TCP port ({MIN_PORT}-{MAX_PORT}).",
+    )
+    parser.add_argument(
+        "--map",
+        dest="map_preset",
+        choices=[*MAP_PRESETS, "RANDOM"],
+        default="RANDOM",
+        help=(
+            "Battlefield terrain preset: FLAT, PEAK, CANYON, FORTRESS, "
+            "HILLS, or RANDOM (defaults to RANDOM)."
+        ),
     )
 
     parsed_args = parser.parse_args(argv)
@@ -138,6 +149,7 @@ class TanksciiServer:
         clock_fn: Callable[[], float] = time.monotonic,
         first_turn_choice: str | None = None,
         logger: logging.Logger | None = None,
+        map_preset: str | None = None,
     ) -> None:
         """Initialize the authoritative game server in the `INIT` FSM state.
 
@@ -157,6 +169,7 @@ class TanksciiServer:
         )
         self.clock_fn: Callable[[], float] = clock_fn
         self.first_turn_choice: str | None = first_turn_choice
+        self.map_preset: str | None = map_preset
         self.logger: logging.Logger = (
             logger
             if logger is not None
@@ -758,6 +771,7 @@ class TanksciiServer:
                 move_used=self.move_used,
                 scores=copy.deepcopy(self.final_scores),
                 message=resume_text,
+                terrain_heights=copy.deepcopy(self.terrain_heights),
             )
             resume_p2 = build_state_resume_message(
                 assigned_id="Player_2",
@@ -770,6 +784,7 @@ class TanksciiServer:
                 move_used=self.move_used,
                 scores=copy.deepcopy(self.final_scores),
                 message=resume_text,
+                terrain_heights=copy.deepcopy(self.terrain_heights),
             )
             send_frame_safely(p1_session.sock, resume_p1)
             send_frame_safely(p2_session.sock, resume_p2)
@@ -797,6 +812,7 @@ class TanksciiServer:
                     f"{matched_session.nickname} reconnected — waiting for "
                     "opponent to reconnect..."
                 ),
+                terrain_heights=copy.deepcopy(self.terrain_heights),
             )
             send_frame_safely(matched_session.sock, partial_resume)
 
@@ -820,7 +836,9 @@ class TanksciiServer:
             send_frame_safely(lingering_session.sock, lobby_full_error)
             self._unregister_and_close_session(lingering_session)
 
-        self.terrain_heights = create_initial_terrain()
+        self.terrain_heights = create_initial_terrain(
+            preset=self._resolve_map_preset()
+        )
         self.craters = []
         self.tanks = create_initial_tanks(self.terrain_heights)
         self.board_matrix = build_board_matrix(
@@ -852,6 +870,7 @@ class TanksciiServer:
             tanks=copy.deepcopy(self.tanks),
             first_turn=self.active_turn,
             turn_duration=TURN_DURATION_SECONDS,
+            terrain_heights=copy.deepcopy(self.terrain_heights),
         )
         game_start_p2 = build_game_start_message(
             assigned_id="Player_2",
@@ -859,6 +878,7 @@ class TanksciiServer:
             tanks=copy.deepcopy(self.tanks),
             first_turn=self.active_turn,
             turn_duration=TURN_DURATION_SECONDS,
+            terrain_heights=copy.deepcopy(self.terrain_heights),
         )
 
         disconnected_ids: list[str] = []
@@ -968,6 +988,7 @@ class TanksciiServer:
             craters=copy.deepcopy(self.craters),
             next_turn=self.active_turn,
             time_remaining=remaining_seconds,
+            terrain_heights=copy.deepcopy(self.terrain_heights),
         )
 
         self.fsm_state = "PLAYER_TURN"
@@ -1110,6 +1131,7 @@ class TanksciiServer:
             craters=copy.deepcopy(self.craters),
             next_turn=opponent_id,
             time_remaining=TURN_DURATION_SECONDS,
+            terrain_heights=copy.deepcopy(self.terrain_heights),
         )
 
         if winner is not None:
@@ -1180,6 +1202,7 @@ class TanksciiServer:
                 craters=copy.deepcopy(self.craters),
                 next_turn=opponent_id,
                 time_remaining=TURN_DURATION_SECONDS,
+                terrain_heights=copy.deepcopy(self.terrain_heights),
             )
             self.broadcast_message(clean_turn_state_msg)
 
@@ -1272,6 +1295,7 @@ class TanksciiServer:
             craters=copy.deepcopy(self.craters),
             next_turn=next_player,
             time_remaining=TURN_DURATION_SECONDS,
+            terrain_heights=copy.deepcopy(self.terrain_heights),
         )
 
         if round_limit_reached:
@@ -1495,6 +1519,7 @@ class TanksciiServer:
                 craters=copy.deepcopy(self.craters),
                 next_turn=self.active_turn,
                 time_remaining=RECONNECT_GRACE_SECONDS,
+                terrain_heights=copy.deepcopy(self.terrain_heights),
             )
             send_frame_safely(opponent_session.sock, disconnect_notice)
 
@@ -1664,11 +1689,24 @@ class TanksciiServer:
             pass
 
 
+    def _resolve_map_preset(self) -> str:
+        """Select the battlefield map preset (defaults to random non-flat)."""
+        non_flat_presets = [p for p in MAP_PRESETS if p != "FLAT"]
+        if self.map_preset in (None, "RANDOM"):
+            return random.choice(non_flat_presets)
+        return self.map_preset
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for the authoritative Tankscii server."""
     args = parse_server_arguments(argv)
     logger = configure_server_logging()
-    server = TanksciiServer(port=args.port, host="0.0.0.0", logger=logger)
+    server = TanksciiServer(
+        port=args.port,
+        host="0.0.0.0",
+        logger=logger,
+        map_preset=args.map_preset,
+    )
     server.initialize_listening_socket()
     server.run_forever()
     return 0
