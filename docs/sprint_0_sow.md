@@ -15,7 +15,7 @@
 - **Player Capacity :** 
   - 2 Players (Simulated via 2 CML Client nodes)
 - **Game Summary :** 
-  - Tankscii is a turn-based tactical artillery game where players take turns inputting firing angles and power levels to launch projectiles across a 2D ASCII terrain. The last surviving tank with health remaining wins the match.
+  - Tankscii is a turn-based tactical artillery game where players take turns inputting firing angles and power levels to launch projectiles across an `80x24` 2D ASCII terrain (`FLAT`, `PEAK`, `CANYON`, `FORTRESS`, or `HILLS`, defaulting to `RANDOM` per match). The last surviving tank with health remaining wins the match.
 
 ### 1.2 Core Game Rules & Win/Draw Conditions
 - **Turn Mechanics :** 
@@ -58,11 +58,11 @@
 - **Message Types :**
   1. `CONNECT` (Client -> Server): Request to join or reconnect to a game room with player nickname (1–16 chars; defaults: `CobraKing` / `Thunderbolt`) and SemVer string (`client_version`).
   2. `LOBBY_WAIT` (Server -> Client): Notification to Client 1 that server is waiting for Player 2 to connect (`assigned_id: "Player_1"`).
-  3. `GAME_START` (Server -> Clients): Server notifies both clients that game has started, assigns roles, spawns terrain and tanks (`Player_1` at x=10, `Player_2` at x=70, 100 HP), and designates `first_turn`.
+  3. `GAME_START` (Server -> Clients): Server notifies both clients that game has started, assigns roles, spawns terrain (`terrain_heights`) and tanks (`Player_1` at x=10, `Player_2` at x=70, 100 HP), and designates `first_turn`.
   4. `MOVE` (Client -> Server): Active player optionally submits repositioning direction (`LEFT` or `RIGHT`) and distance (1–5 units; max 1 per turn).
   5. `FIRE` (Client -> Server): Active player submits forward-relative launch angle (0°–180°) and launch power (1%–100%).
-  6. `STATE_UPDATE` (Server -> Clients): Server broadcasts updated round (1–20), action (`MOVE`, `FIRE`, `TIMEOUT`, `TURN_START`, or `PLAYER_DISCONNECTED`), tank positions/HP, trajectory coordinates, impact point, crater list, and remaining turn timer.
-  7. `STATE_RESUME` (Server -> Clients): Server restores preserved board state (`tanks`, `craters`), `scores`, `round`, `active_turn`, `time_remaining`, and `move_used` to both clients when a `TEMPORARILY_DISCONNECTED` player reconnects within the 60-second grace period.
+  6. `STATE_UPDATE` (Server -> Clients): Server broadcasts updated round (1–20), action (`MOVE`, `FIRE`, `TIMEOUT`, `TURN_START`, or `PLAYER_DISCONNECTED`), tank positions/HP, trajectory coordinates, impact point, crater list, `terrain_heights`, and remaining turn timer.
+  7. `STATE_RESUME` (Server -> Clients): Server restores preserved board state (`tanks`, `craters`, `terrain_heights`), `scores`, `round`, `active_turn`, `time_remaining`, and `move_used` to both clients when a `TEMPORARILY_DISCONNECTED` player reconnects within the 60-second grace period.
   8. `ERROR` (Server -> Client): Server notifies client of out-of-turn actions (`OUT_OF_TURN`), invalid parameters (`INVALID_PARAMS`), repeated move (`MOVE_ALREADY_USED`), full lobby (`LOBBY_FULL`), malformed frames (`MALFORMED_FRAME`), or timeout (`TIMEOUT`).
   9. `DISCONNECT` (Client -> Server): Client notifies server of intentional departure or forfeit (`FORFEIT` or `USER_QUIT`).
   10. `GAME_OVER` (Server -> Clients): Server broadcasts final outcome (winner, reason: `HP_ELIMINATION`, `ROUND_LIMIT`, `FORFEIT`, or `DISCONNECT`), final scores, and summary message.
@@ -157,20 +157,17 @@ stateDiagram-v2
 
 ## 5. CML Multi-Subnet Topology & Wireshark Deployment Plan (Sprint 4 & 5 Deliverable)
 
-> For now you can use the topology below. We may update this when we get to defining subnets.
-
 ### 5.1 Subnet & Router Design
-- **Subnet A (Client 1):** `192.168.10.0/24` (Interface `Gi0/1` on Router R1)
-- **Subnet B (Client 2):** `192.168.11.0/24` (Interface `Gi0/2` on Router R1)
-- **Subnet C (Game Server):** `192.168.20.0/24` (Interface `Gi0/1` on Router R2)
-- **Router Backbone:** `10.0.0.0/30` (Interface `Gi0/0` on R1 <-> `Gi0/0` on R2)
+- **Router:** Single Cisco IOS Router `R1` acting as the central default gateway across all three subnets.
+- **Subnet A (Client 1 — `es-Client1`):** `192.168.10.0/24` (Interface `Gi0/1` on `R1` at `192.168.10.1`)
+- **Subnet B (Client 2 — `es-Client2`):** `192.168.11.0/24` (Interface `Gi0/2` on `R1` at `192.168.11.1`)
+- **Subnet C (Game Server — `es-Server`):** `192.168.20.0/24` (Interface `Gi0/3` on `R1` at `192.168.20.1`, static server IP `192.168.20.100`)
 
 ### 5.2 DHCP Pools & DNS Configuration Plan
-- **Router R1 DHCP Pool 1 (`CLIENT1_POOL`):** Leases `192.168.10.10` - `192.168.10.50`, gateway `192.168.10.1`, DNS `10.0.0.2`.
-- **Router R1 DHCP Pool 2 (`CLIENT2_POOL`):** Leases `192.168.11.10` - `192.168.11.50`, gateway `192.168.11.1`, DNS `10.0.0.2`.
-- **Router R2 Authoritative DNS:** Configured with `ip dns server` and static host mapping `server.[yourlastname].edu` -> `192.168.20.100`.
+- **Router `R1` DHCP Pool 1 (`CLIENT1_POOL`):** Dynamically leases `192.168.10.x` to `es-Client1`, gateway `192.168.10.1`, DNS server `192.168.10.1`.
+- **Router `R1` DHCP Pool 2 (`CLIENT2_POOL`):** Dynamically leases `192.168.11.x` to `es-Client2`, gateway `192.168.11.1`, DNS server `192.168.11.1`.
+- **Router `R1` Authoritative DNS:** Configured with `ip dns server` and static host mapping `ip host server.sheffield.edu 192.168.20.100`.
 
 ### 5.3 Deployment Strategy & Wireshark Trace Capture
-- **CML Deployment Strategy:** Deploy `server.py` onto Subnet C node (`192.168.20.100`) behind Router R2, and `client.py` onto Subnet A and Subnet B nodes behind Router R1.
-- **Cisco Infrastructure Configuration:** Router R1 DHCP pools (`CLIENT1_POOL`, `CLIENT2_POOL`) and Router R2 authoritative DNS (`ip host server.[lastname].edu 192.168.20.100`).
-- **Wireshark Trace Capture Plan:** Capture DHCP DORA exchange (`dhcp_negotiation.pcap`) and DNS query/response resolution (`dns_lookup.pcap`).
+- **CML Deployment Strategy:** Deploy `server.py` onto Subnet C (`es-Server`, `192.168.20.100`) behind `R1 Gi0/3`, and `client.py` onto Subnet A (`es-Client1`) and Subnet B (`es-Client2`) resolving `server.sheffield.edu`.
+- **Wireshark Trace Capture Plan:** Capture UDP port `53` DNS resolution, live TCP/JSON gameplay, and degraded link behavior (`sprint_5_degraded_network.pcap` under `100–250ms` latency, `20ms` jitter, and `5–10%` packet loss on `R1 Gi0/3`).
